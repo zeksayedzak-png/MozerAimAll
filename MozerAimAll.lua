@@ -1,5 +1,5 @@
 -- =====================================================
--- SHARP V17 - THE PREDATOR (NO PROTECTION + WALL CHECK)
+-- SHARP V18 - THE PREDATOR (FREEZE LOCK)
 -- =====================================================
 
 local Players = game:GetService("Players")
@@ -13,9 +13,8 @@ local isEnabled = false
 local uiLocked = false
 local uiHidden = false
 local pinActive = false
-
+local freezeLock = false  -- الزر الجديد
 local currentTarget = nil
-local targetPart = nil
 
 -- ==================== X-RAY ====================
 local function applyXray(char)
@@ -53,11 +52,13 @@ local pGui = Instance.new("ScreenGui", LocalPlayer.PlayerGui)
 pGui.Name = "PowerUI"
 pGui.ResetOnSpawn = false
 
+-- مجموعة الأزرار الثابتة (ON/OFF + PIN + FREEZE)
 local btnGroup = Instance.new("Frame", pGui)
-btnGroup.Size = UDim2.new(0, 60, 0, 80)
-btnGroup.Position = UDim2.new(0.03, 0, 0.3, 0)
+btnGroup.Size = UDim2.new(0, 60, 0, 110)
+btnGroup.Position = UDim2.new(0.03, 0, 0.25, 0)
 btnGroup.BackgroundTransparency = 1
 
+-- زر ON/OFF
 local pBtn = Instance.new("TextButton", btnGroup)
 pBtn.Size = UDim2.new(0, 55, 0, 55)
 pBtn.Position = UDim2.new(0, 0, 0, 0)
@@ -71,6 +72,7 @@ local pStroke = Instance.new("UIStroke", pBtn)
 pStroke.Thickness = 2
 pStroke.Color = Color3.new(1, 1, 1)
 
+-- زر PIN (تحت ON/OFF)
 local pinBtn = Instance.new("TextButton", btnGroup)
 pinBtn.Size = UDim2.new(0, 40, 0, 20)
 pinBtn.Position = UDim2.new(0.075, 0, 1, 3)
@@ -94,7 +96,31 @@ pinBtn.MouseButton1Click:Connect(function()
     end
 end)
 
--- سحب زر ON/OFF
+-- زر FREEZE (تحت PIN)
+local freezeBtn = Instance.new("TextButton", btnGroup)
+freezeBtn.Size = UDim2.new(0, 40, 0, 20)
+freezeBtn.Position = UDim2.new(0.075, 0, 1.75, 3)
+freezeBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+freezeBtn.Text = "Freeze"
+freezeBtn.TextColor3 = Color3.new(1, 1, 1)
+freezeBtn.Font = Enum.Font.GothamBold
+freezeBtn.TextSize = 12
+Instance.new("UICorner", freezeBtn).CornerRadius = UDim.new(0, 5)
+
+freezeBtn.MouseButton1Click:Connect(function()
+    if not isEnabled then return end  -- فقط يعمل إذا كان ON
+    freezeLock = not freezeLock
+    if freezeLock then
+        freezeBtn.Text = "❄️"
+        freezeBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 200)
+    else
+        freezeBtn.Text = "Freeze"
+        freezeBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+        currentTarget = nil
+    end
+end)
+
+-- سحب زر ON/OFF (موجود)
 local draggingBtn = false
 local dragBtnStart = nil
 local dragBtnStartPos = nil
@@ -127,7 +153,9 @@ pBtn.MouseButton1Click:Connect(function()
     pBtn.BackgroundColor3 = isEnabled and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(150, 0, 0)
     if not isEnabled then
         currentTarget = nil
-        targetPart = nil
+        freezeLock = false
+        freezeBtn.Text = "Freeze"
+        freezeBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
     end
 end)
 
@@ -314,7 +342,7 @@ hBtn.MouseButton1Click:Connect(function()
     btns.Visible = not uiHidden
 end)
 
--- ==================== Aimbot الخارق (مع فحص الجدار) ====================
+-- ==================== Aimbot الخارق ====================
 
 local function getTargetPart(character)
     local head = character:FindFirstChild("Head")
@@ -349,9 +377,8 @@ local function findBestTarget()
                 if targetPart then
                     local hum = character:FindFirstChild("Humanoid")
                     if hum and hum.Health > 0 then
-                        -- تحقق من أن الهدف داخل الشاشة ومرئي (ليس خلف جدار)
                         local onScreen, screenPos = isOnScreen(targetPart.Position)
-                        if onScreen and isVisible(targetPart) then
+                        if onScreen then
                             local distance = (Vector2.new(screenPos.X, screenPos.Y) - screenCenter).Magnitude
                             if distance < bestDistance then
                                 bestDistance = distance
@@ -366,41 +393,47 @@ local function findBestTarget()
     return bestTarget
 end
 
--- ==================== محرك القفل (مع فك سريع عند الجدار) ====================
+-- ==================== محرك القفل الخارق ====================
 RunService.RenderStepped:Connect(function()
     if not isEnabled then return end
 
-    -- 1. التحقق من الهدف الحالي
-    if currentTarget and currentTarget.Parent and currentTarget.Parent:FindFirstChild("Humanoid") then
+    -- 1. وضع FREEZE (يتجاهل الجدار)
+    if freezeLock and currentTarget and currentTarget.Parent then
         local hum = currentTarget.Parent:FindFirstChild("Humanoid")
         if hum and hum.Health > 0 then
-            -- هل الهدف لا يزال مرئياً وداخل الشاشة؟
-            local onScreen, _ = isOnScreen(currentTarget.Position)
-            local visible = isVisible(currentTarget)
-            
-            if onScreen and visible then
-                -- ✅ مرئي: قفل فوري على الرأس
-                Camera.CFrame = CFrame.new(Camera.CFrame.Position, currentTarget.Position)
-                return
-            else
-                -- ❌ خلف جدار أو خارج الشاشة: أفلته فوراً
-                currentTarget = nil
-                targetPart = nil
-                -- نبحث عن هدف جديد في نفس الإطار
-            end
+            Camera.CFrame = CFrame.new(Camera.CFrame.Position, currentTarget.Position)
+            return
         else
             currentTarget = nil
-            targetPart = nil
+            freezeLock = false
+            freezeBtn.Text = "Freeze"
+            freezeBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
         end
     end
 
-    -- 2. البحث عن هدف جديد (فقط إذا لم يكن لدينا هدف)
+    -- 2. وضع NORMAL (يتجاهل خلف الجدار)
+    if currentTarget and currentTarget.Parent and currentTarget.Parent:FindFirstChild("Humanoid") then
+        local hum = currentTarget.Parent:FindFirstChild("Humanoid")
+        if hum and hum.Health > 0 then
+            local onScreen, _ = isOnScreen(currentTarget.Position)
+            local visible = isVisible(currentTarget)
+            if onScreen and visible then
+                Camera.CFrame = CFrame.new(Camera.CFrame.Position, currentTarget.Position)
+                return
+            else
+                currentTarget = nil
+            end
+        else
+            currentTarget = nil
+        end
+    end
+
+    -- 3. البحث عن هدف جديد
     local newTarget = findBestTarget()
     if newTarget then
         currentTarget = newTarget
-        targetPart = currentTarget
         Camera.CFrame = CFrame.new(Camera.CFrame.Position, currentTarget.Position)
     end
 end)
 
-print("🔥 SHARP V17 - THE PREDATOR (NO PROTECTION + WALL CHECK) LOADED")
+print("🔥 SHARP V18 - THE PREDATOR (FREEZE LOCK) LOADED")
