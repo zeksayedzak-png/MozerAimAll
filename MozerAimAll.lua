@@ -1,5 +1,5 @@
 -- =====================================================
--- SHARP V20 - THE PREDATOR (FULL FIX)
+-- SHARP V21 - THE PREDATOR (SMART FREEZE)
 -- =====================================================
 
 local Players = game:GetService("Players")
@@ -48,18 +48,17 @@ Players.PlayerAdded:Connect(function(player)
 end)
 task.spawn(initXray)
 
--- ==================== UI (الأزرار متقاربة) ====================
+-- ==================== UI ====================
 local pGui = Instance.new("ScreenGui", LocalPlayer.PlayerGui)
 pGui.Name = "PowerUI"
 pGui.ResetOnSpawn = false
 
--- مجموعة الأزرار (متقاربة جداً)
 local btnGroup = Instance.new("Frame", pGui)
 btnGroup.Size = UDim2.new(0, 55, 0, 105)
 btnGroup.Position = UDim2.new(0.03, 0, 0.25, 0)
 btnGroup.BackgroundTransparency = 1
 
--- 1. زر ON/OFF
+-- ON/OFF
 local pBtn = Instance.new("TextButton", btnGroup)
 pBtn.Size = UDim2.new(0, 55, 0, 55)
 pBtn.Position = UDim2.new(0, 0, 0, 0)
@@ -73,7 +72,7 @@ local pStroke = Instance.new("UIStroke", pBtn)
 pStroke.Thickness = 2
 pStroke.Color = Color3.new(1, 1, 1)
 
--- 2. زر FREEZE (تحت ON/OFF مباشرة، أكبر)
+-- FREEZE
 local freezeBtn = Instance.new("TextButton", btnGroup)
 freezeBtn.Size = UDim2.new(0, 45, 0, 22)
 freezeBtn.Position = UDim2.new(0.05, 0, 1, 2)
@@ -90,6 +89,11 @@ freezeBtn.MouseButton1Click:Connect(function()
     if freezeLock then
         freezeBtn.Text = "❄️"
         freezeBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 200)
+        -- عند التجميد، نختار أقرب هدف فوراً (حتى لو خلف جدار)
+        local target = findClosestTarget()
+        if target then
+            currentTarget = target
+        end
     else
         freezeBtn.Text = "Freeze"
         freezeBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
@@ -97,7 +101,7 @@ freezeBtn.MouseButton1Click:Connect(function()
     end
 end)
 
--- 3. زر PIN (في الأسفل)
+-- PIN
 local pinBtn = Instance.new("TextButton", btnGroup)
 pinBtn.Size = UDim2.new(0, 35, 0, 18)
 pinBtn.Position = UDim2.new(0.1, 0, 1.75, 2)
@@ -121,7 +125,7 @@ pinBtn.MouseButton1Click:Connect(function()
     end
 end)
 
--- ==================== سحب الأزرار ====================
+-- السحب
 local draggingBtn = false
 local dragBtnStart = nil
 local dragBtnStartPos = nil
@@ -160,7 +164,7 @@ pBtn.MouseButton1Click:Connect(function()
     end
 end)
 
--- ==================== لوحة اللاعبين (مع زر الحماية 🛡) ====================
+-- ==================== لوحة اللاعبين (مع الحماية) ====================
 local playerListGui = Instance.new("ScreenGui", LocalPlayer.PlayerGui)
 playerListGui.Name = "PlayerListUI"
 playerListGui.ResetOnSpawn = false
@@ -224,7 +228,6 @@ local function updatePlayerList()
             nameLabel.TextSize = 10
             nameLabel.TextXAlignment = Enum.TextXAlignment.Left
 
-            -- زر الحماية 🛡
             local protectBtn = Instance.new("TextButton", card)
             protectBtn.Size = UDim2.new(0, 22, 0, 22)
             protectBtn.Position = UDim2.new(1, -26, 0, 4)
@@ -363,7 +366,7 @@ hBtn.MouseButton1Click:Connect(function()
     btns.Visible = not uiHidden
 end)
 
--- ==================== Aimbot الخارق ====================
+-- ==================== Aimbot ====================
 
 local function getTargetPart(character)
     local head = character:FindFirstChild("Head")
@@ -385,7 +388,8 @@ local function isVisible(part)
     return result == nil
 end
 
-local function findBestTarget()
+-- البحث عن أقرب هدف (حتى لو خلف جدار) للتجميد
+local function findClosestTarget()
     local bestTarget = nil
     local bestDistance = math.huge
     local screenCenter = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
@@ -414,26 +418,62 @@ local function findBestTarget()
     return bestTarget
 end
 
+-- البحث عن هدف مرئي فقط (للحالة العادية)
+local function findVisibleTarget()
+    local bestTarget = nil
+    local bestDistance = math.huge
+    local screenCenter = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and not protectedPlayers[player] then
+            local character = player.Character
+            if character then
+                local targetPart = getTargetPart(character)
+                if targetPart then
+                    local hum = character:FindFirstChild("Humanoid")
+                    if hum and hum.Health > 0 then
+                        local onScreen, screenPos = isOnScreen(targetPart.Position)
+                        if onScreen and isVisible(targetPart) then
+                            local distance = (Vector2.new(screenPos.X, screenPos.Y) - screenCenter).Magnitude
+                            if distance < bestDistance then
+                                bestDistance = distance
+                                bestTarget = targetPart
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return bestTarget
+end
+
 -- ==================== محرك القفل ====================
 RunService.RenderStepped:Connect(function()
     if not isEnabled then return end
 
-    -- وضع FREEZE (يتجاهل الجدار) – فقط إذا كان زر Freeze نشطاً
-    if freezeLock and currentTarget and currentTarget.Parent then
-        local hum = currentTarget.Parent:FindFirstChild("Humanoid")
-        if hum and hum.Health > 0 then
-            Camera.CFrame = CFrame.new(Camera.CFrame.Position, currentTarget.Position)
-            return
-        else
-            currentTarget = nil
-            freezeLock = false
-            freezeBtn.Text = "Freeze"
-            freezeBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+    -- حالة FREEZE: يثبت على أقرب هدف (حتى لو خلف جدار)
+    if freezeLock then
+        if currentTarget and currentTarget.Parent then
+            local hum = currentTarget.Parent:FindFirstChild("Humanoid")
+            if hum and hum.Health > 0 then
+                Camera.CFrame = CFrame.new(Camera.CFrame.Position, currentTarget.Position)
+                return
+            else
+                currentTarget = nil
+            end
         end
+        -- إذا فقد الهدف، نبحث عن أقرب هدف جديد
+        local newTarget = findClosestTarget()
+        if newTarget then
+            currentTarget = newTarget
+            Camera.CFrame = CFrame.new(Camera.CFrame.Position, currentTarget.Position)
+        end
+        return
     end
 
-    -- وضع NORMAL (يتجاهل خلف الجدار)
-    if currentTarget and currentTarget.Parent and currentTarget.Parent:FindFirstChild("Humanoid") then
+    -- حالة NORMAL (ON فقط): يصيد الأهداف المرئية فقط
+    if currentTarget and currentTarget.Parent then
         local hum = currentTarget.Parent:FindFirstChild("Humanoid")
         if hum and hum.Health > 0 then
             local onScreen, _ = isOnScreen(currentTarget.Position)
@@ -449,12 +489,12 @@ RunService.RenderStepped:Connect(function()
         end
     end
 
-    -- البحث عن هدف جديد
-    local newTarget = findBestTarget()
+    -- البحث عن هدف مرئي جديد
+    local newTarget = findVisibleTarget()
     if newTarget then
         currentTarget = newTarget
         Camera.CFrame = CFrame.new(Camera.CFrame.Position, currentTarget.Position)
     end
 end)
 
-print("🔥 SHARP V20 - THE PREDATOR (FULL FIX) LOADED")
+print("🔥 SHARP V21 - THE PREDATOR (SMART FREEZE) LOADED")
