@@ -1,5 +1,5 @@
 -- =====================================================
--- SHARP V18 - THE PREDATOR (FREEZE LOCK)
+-- SHARP V19 - THE PREDATOR (FIXED BUTTON ORDER)
 -- =====================================================
 
 local Players = game:GetService("Players")
@@ -13,7 +13,7 @@ local isEnabled = false
 local uiLocked = false
 local uiHidden = false
 local pinActive = false
-local freezeLock = false  -- الزر الجديد
+local freezeLock = false
 local currentTarget = nil
 
 -- ==================== X-RAY ====================
@@ -47,18 +47,18 @@ Players.PlayerAdded:Connect(function(player)
 end)
 task.spawn(initXray)
 
--- ==================== UI ====================
+-- ==================== UI (الأزرار بالترتيب الصحيح) ====================
 local pGui = Instance.new("ScreenGui", LocalPlayer.PlayerGui)
 pGui.Name = "PowerUI"
 pGui.ResetOnSpawn = false
 
--- مجموعة الأزرار الثابتة (ON/OFF + PIN + FREEZE)
+-- مجموعة الأزرار الثابتة (ON/OFF + FREEZE + PIN)
 local btnGroup = Instance.new("Frame", pGui)
-btnGroup.Size = UDim2.new(0, 60, 0, 110)
+btnGroup.Size = UDim2.new(0, 60, 0, 115) -- أطول قليلاً
 btnGroup.Position = UDim2.new(0.03, 0, 0.25, 0)
 btnGroup.BackgroundTransparency = 1
 
--- زر ON/OFF
+-- 1. زر ON/OFF (في الأعلى)
 local pBtn = Instance.new("TextButton", btnGroup)
 pBtn.Size = UDim2.new(0, 55, 0, 55)
 pBtn.Position = UDim2.new(0, 0, 0, 0)
@@ -72,10 +72,34 @@ local pStroke = Instance.new("UIStroke", pBtn)
 pStroke.Thickness = 2
 pStroke.Color = Color3.new(1, 1, 1)
 
--- زر PIN (تحت ON/OFF)
+-- 2. زر FREEZE (تحت ON/OFF مباشرة)
+local freezeBtn = Instance.new("TextButton", btnGroup)
+freezeBtn.Size = UDim2.new(0, 40, 0, 20)
+freezeBtn.Position = UDim2.new(0.075, 0, 1, 3)  -- تحت ON/OFF مباشرة
+freezeBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+freezeBtn.Text = "Freeze"
+freezeBtn.TextColor3 = Color3.new(1, 1, 1)
+freezeBtn.Font = Enum.Font.GothamBold
+freezeBtn.TextSize = 12
+Instance.new("UICorner", freezeBtn).CornerRadius = UDim.new(0, 5)
+
+freezeBtn.MouseButton1Click:Connect(function()
+    if not isEnabled then return end
+    freezeLock = not freezeLock
+    if freezeLock then
+        freezeBtn.Text = "❄️"
+        freezeBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 200)
+    else
+        freezeBtn.Text = "Freeze"
+        freezeBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+        currentTarget = nil
+    end
+end)
+
+-- 3. زر PIN (في الأسفل)
 local pinBtn = Instance.new("TextButton", btnGroup)
 pinBtn.Size = UDim2.new(0, 40, 0, 20)
-pinBtn.Position = UDim2.new(0.075, 0, 1, 3)
+pinBtn.Position = UDim2.new(0.075, 0, 1.75, 3)  -- تحت Freeze
 pinBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
 pinBtn.Text = "Pin"
 pinBtn.TextColor3 = Color3.new(1, 1, 1)
@@ -96,31 +120,7 @@ pinBtn.MouseButton1Click:Connect(function()
     end
 end)
 
--- زر FREEZE (تحت PIN)
-local freezeBtn = Instance.new("TextButton", btnGroup)
-freezeBtn.Size = UDim2.new(0, 40, 0, 20)
-freezeBtn.Position = UDim2.new(0.075, 0, 1.75, 3)
-freezeBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
-freezeBtn.Text = "Freeze"
-freezeBtn.TextColor3 = Color3.new(1, 1, 1)
-freezeBtn.Font = Enum.Font.GothamBold
-freezeBtn.TextSize = 12
-Instance.new("UICorner", freezeBtn).CornerRadius = UDim.new(0, 5)
-
-freezeBtn.MouseButton1Click:Connect(function()
-    if not isEnabled then return end  -- فقط يعمل إذا كان ON
-    freezeLock = not freezeLock
-    if freezeLock then
-        freezeBtn.Text = "❄️"
-        freezeBtn.BackgroundColor3 = Color3.fromRGB(0, 150, 200)
-    else
-        freezeBtn.Text = "Freeze"
-        freezeBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
-        currentTarget = nil
-    end
-end)
-
--- سحب زر ON/OFF (موجود)
+-- ==================== سحب الأزرار ====================
 local draggingBtn = false
 local dragBtnStart = nil
 local dragBtnStartPos = nil
@@ -159,7 +159,7 @@ pBtn.MouseButton1Click:Connect(function()
     end
 end)
 
--- ==================== لوحة اللاعبين (بدون حماية) ====================
+-- ==================== لوحة اللاعبين ====================
 local playerListGui = Instance.new("ScreenGui", LocalPlayer.PlayerGui)
 playerListGui.Name = "PlayerListUI"
 playerListGui.ResetOnSpawn = false
@@ -393,11 +393,11 @@ local function findBestTarget()
     return bestTarget
 end
 
--- ==================== محرك القفل الخارق ====================
+-- ==================== محرك القفل ====================
 RunService.RenderStepped:Connect(function()
     if not isEnabled then return end
 
-    -- 1. وضع FREEZE (يتجاهل الجدار)
+    -- وضع FREEZE (يتجاهل الجدار)
     if freezeLock and currentTarget and currentTarget.Parent then
         local hum = currentTarget.Parent:FindFirstChild("Humanoid")
         if hum and hum.Health > 0 then
@@ -411,7 +411,7 @@ RunService.RenderStepped:Connect(function()
         end
     end
 
-    -- 2. وضع NORMAL (يتجاهل خلف الجدار)
+    -- وضع NORMAL (يتجاهل خلف الجدار)
     if currentTarget and currentTarget.Parent and currentTarget.Parent:FindFirstChild("Humanoid") then
         local hum = currentTarget.Parent:FindFirstChild("Humanoid")
         if hum and hum.Health > 0 then
@@ -428,7 +428,7 @@ RunService.RenderStepped:Connect(function()
         end
     end
 
-    -- 3. البحث عن هدف جديد
+    -- البحث عن هدف جديد
     local newTarget = findBestTarget()
     if newTarget then
         currentTarget = newTarget
@@ -436,4 +436,4 @@ RunService.RenderStepped:Connect(function()
     end
 end)
 
-print("🔥 SHARP V18 - THE PREDATOR (FREEZE LOCK) LOADED")
+print("🔥 SHARP V19 - THE PREDATOR (FIXED ORDER) LOADED")
